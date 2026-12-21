@@ -7,15 +7,7 @@ Requires Node.js 22 or newer and npm.
 
 ## Quick start
 
-Until the first npm release, run these commands from a checkout:
-
-```sh
-npm ci
-node bin/skyskills.js list
-node bin/skyskills.js install react18-design-patterns
-```
-
-After publication, run without a global installation:
+Run the CLI with npm without installing it globally:
 
 ```sh
 npx skyskills list
@@ -76,6 +68,7 @@ Restart Pi or run `/reload`, then try:
 
 | Skill | Use it for |
 | --- | --- |
+| [non-designers-design](skills/non-designers-design/SKILL.md) | Design, redesign, and critique layouts using the four principles, color relationships, typography rules, and type contrasts from The Non-Designer's Design Book. |
 | [react18-design-patterns](skills/react18-design-patterns/SKILL.md) | Build, refactor, and review React 18 + TypeScript apps, including hooks, routing, performance, accessibility, and testing. |
 
 ## Replace or remove a skill
@@ -127,12 +120,18 @@ using `--force` to discard them.
 
 Update uses the running CLI's bundled files, not a registry lookup. An older
 CLI can therefore restore older content. Upgrading the CLI alone leaves skills
-untouched. After publication, use `npx skyskills@latest update`
+untouched. Use `npx skyskills@latest update`
 to sync detected installations with the latest release.
 
 ## Development
 
+From a checkout, run `npm ci`, then `node bin/skyskills.js list` or `npm test`.
 See [CONTRIBUTING.md](CONTRIBUTING.md) for adding skills and testing the CLI.
+Maintainers: see the [release guide](https://github.com/yihuan/skyskills/blob/main/RELEASING.md).
+
+## License
+
+[MIT](LICENSE).
 
 ## Credits
 

@@ -19,7 +19,31 @@
     "test": "node --test",
     "prepublishOnly": "npm test"
   },
-  "license": "UNLICENSED",
+  "author": "yihuan",
+  "license": "MIT",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/yihuan/skyskills.git"
+  },
+  "homepage": "https://github.com/yihuan/skyskills#readme",
+  "bugs": {
+    "url": "https://github.com/yihuan/skyskills/issues"
+  },
+  "keywords": [
+    "agent-skills",
+    "skills",
+    "cli",
+    "pi",
+    "claude-code",
+    "codex",
+    "github-copilot",
+    "continue",
+    "cursor"
+  ],
+  "publishConfig": {
+    "access": "public",
+    "registry": "https://registry.npmjs.org/"
+  },
   "dependencies": {
     "commander": "^14.0.0",
     "yaml": "^2.8.0"
