@@ -12,14 +12,15 @@ const bin = join(import.meta.dirname, '..', 'bin', 'skyskills.js')
 function fixture(t) {
   const cwd = mkdtempSync(join(tmpdir(), 'skyskills-test-'))
   t.after(() => rmSync(cwd, { recursive: true, force: true }))
-  function run(...args) {
+  const run = (...args) => answer('', ...args)
+  function answer(input, ...args) {
     const result = spawnSync(process.execPath, [bin, ...args], {
-      cwd, encoding: 'utf8', env: { ...process.env, HOME: cwd, USERPROFILE: cwd, CONTINUE_HOME: '' }
+      cwd, input, timeout: 10000, encoding: 'utf8', env: { ...process.env, HOME: cwd, USERPROFILE: cwd, CONTINUE_HOME: '' }
     })
     assert.equal(result.status, 0, result.stderr)
     return result.stdout
   }
-  return { cwd, run, target: join(cwd, '.pi', 'skills', skill) }
+  return { cwd, run, answer, target: join(cwd, '.pi', 'skills', skill) }
 }
 
 test('all agent user paths and multi-agent removal', t => {
@@ -29,7 +30,7 @@ test('all agent user paths and multi-agent removal', t => {
   for (const dir of ['.pi/agent', '.claude', '.agents', '.copilot', '.continue', '.cursor']) {
     assert.ok(existsSync(join(cwd, dir, 'skills', skill, 'SKILL.md')), dir)
   }
-  run('uninstall', skill, '--agent', 'continue,copilot,continue')
+  run('uninstall', skill, '--agent', 'continue,copilot,continue', '-y')
   assert.ok(!existsSync(join(cwd, '.continue/skills', skill)))
   assert.ok(!existsSync(join(cwd, '.copilot/skills', skill)))
   assert.ok(existsSync(join(cwd, '.cursor/skills', skill)))
@@ -43,7 +44,7 @@ test('project destinations are checked before writing', t => {
   assert.ok(!existsSync(join(cwd, '.github')))
   run('install', skill, ...args, '--force')
   assert.ok(existsSync(join(cwd, '.github/skills', skill)))
-  run('uninstall', skill, ...args)
+  run('uninstall', skill, ...args, '--yes')
 })
 
 test('custom directories and invalid selections', t => {
@@ -166,6 +167,46 @@ test('project installation protects local changes', t => {
   assert.ok(!existsSync(join(target, 'local.txt')))
   run('uninstall', skill, '--project')
   assert.ok(!existsSync(target))
+})
+
+test('uninstall discovers both scopes and confirms multiple copies', t => {
+  const { cwd, run, answer } = fixture(t)
+  run('install', skill, '--agent', 'copilot')
+  run('install', skill, '--agent', 'copilot', '-p')
+  const paths = ['.github', '.copilot'].map(dir => join(cwd, dir, 'skills', skill))
+  assert.match(run('uninstall', skill, '--dry-run'), /Would uninstall/)
+  assert.match(run('uninstall', skill), /Cancelled/)
+  assert.match(answer('n\n', 'uninstall', skill, '--force'), /Cancelled/)
+  assert.ok(paths.every(existsSync))
+  assert.match(answer('yes\n', 'uninstall', skill), /Uninstalled/)
+  assert.ok(!paths.some(existsSync))
+})
+
+test('bulk removal respects filters, edits and unbundled receipts', async t => {
+  const { cwd, run, target } = fixture(t)
+  run('install', skill)
+  run('install', skill, '-p')
+  const root = join(cwd, '.pi/skills')
+  const original = join(cwd, 'original')
+  mkdirSync(original)
+  const install = await plan(root, 'retired', original, false)
+  await install()
+  mkdirSync(join(root, 'unmanaged'))
+  writeFileSync(join(target, 'edit'), 'local')
+  assert.throws(() => run('uninstall', '--all', '-p', '-y'), /local changes/)
+  assert.ok(existsSync(join(root, 'retired')))
+  run('uninstall', '--all', '--global')
+  assert.ok(!existsSync(join(cwd, '.pi/agent/skills', skill)))
+  assert.ok(existsSync(target))
+  run('uninstall', '--all', '-p', '--force', '-y')
+  assert.ok(!existsSync(target))
+  assert.ok(!existsSync(join(root, 'retired')))
+  assert.ok(existsSync(join(root, 'unmanaged')))
+  assert.match(run('uninstall', '--all'), /No matching/)
+  assert.throws(() => run('uninstall', skill, '--all'), /either/)
+  assert.throws(() => run('uninstall'), /either/)
+  assert.throws(() => run('uninstall', '../outside'), /Invalid skill name/)
+  assert.throws(() => run('uninstall', '--all', '-p', '-g'), /Choose only one/)
 })
 
 test('force never replaces unmanaged directories', t => {

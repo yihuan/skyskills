@@ -15,7 +15,7 @@ function expand(path) {
   return /^~[\\/]/.test(path) ? resolve(homedir(), '.' + path.slice(1)) : resolve(path)
 }
 
-export function updateDestinations(opts) {
+export function discoveryDestinations(opts) {
   const { project, global: globalOnly, both, dir, agent } = opts
   if ([project, globalOnly, both, dir !== undefined].filter(Boolean).length > 1)
     throw new Error('Choose only one of --project, --global, --both or --dir.')

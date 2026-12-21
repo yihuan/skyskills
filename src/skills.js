@@ -6,6 +6,31 @@ import { version } from './version.js'
 
 const bundle = join(import.meta.dirname, '..', 'skills')
 const marker = '.skyskills.json'
+const validName = /^[a-z0-9]+(-[a-z0-9]+)*$/
+
+// Scan receipts rather than the bundle: retired skills can still be removed.
+export async function removals(roots, name, force) {
+  if (name !== undefined && !validName.test(name)) throw new Error('Invalid skill name.')
+  const jobs = []
+  let unmanaged = false
+  for (const root of roots) {
+    if (!await stat(root)) continue
+    const names = name ? [name] : (await readdir(root)).filter(n => validName.test(n))
+    for (const candidate of names) {
+      const target = join(root, candidate)
+      const info = await stat(target)
+      if (!info) continue
+      if (!info.isDirectory() || !(await stat(join(target, marker)))?.isFile()) {
+        unmanaged = true
+        continue
+      }
+      const run = await plan(root, candidate, null, force)
+      jobs.push({ target, run })
+    }
+  }
+  if (name && !jobs.length && unmanaged) throw new Error('Not managed by skyskills: ' + name)
+  return jobs
+}
 
 export async function catalog() {
   const skills = new Map()
@@ -16,7 +41,7 @@ export async function catalog() {
     const doc = await readFile(join(source, 'SKILL.md'), 'utf8')
     const header = /^---\r?\n([\s\S]*?)\r?\n---(?:\r?\n|$)/.exec(doc)
     const meta = header && parse(header[1])
-    if (!/^[a-z0-9]+(-[a-z0-9]+)*$/.test(name) || meta?.name !== name ||
+    if (!validName.test(name) || meta?.name !== name ||
         typeof meta.description !== 'string' || !meta.description.trim()) {
       throw new Error('Invalid skill metadata: ' + name)
     }

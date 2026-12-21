@@ -29,7 +29,7 @@ Installing the CLI alone does not install any skills.
 
 ## Choose where to install
 
-Pi is the default. Use `--agent` on install and uninstall to select another
+Pi is the default for installation. Use `--agent` on install and uninstall to select another
 agent, a comma-separated list, or `all`. The separate flag `--all` selects
 all bundled skills, not all agents.
 
@@ -83,10 +83,20 @@ Restart Pi or run `/reload`, then try:
 ```sh
 skyskills install react18-design-patterns --force
 skyskills uninstall react18-design-patterns
+skyskills uninstall --all --dry-run
+skyskills uninstall --all --agent continue -p
+skyskills uninstall --all -g --yes
 ```
 
-Use the same scope as the original installation. Both commands accept
-`--dry-run` and `--project`. Run `skyskills --help` for the command list.
+Uninstall searches all supported agents in both global and current-project
+directories by default. Specify a skill name or `--all` (including managed
+skills no longer bundled). Narrow the search with `--agent`, `-g/--global`
+or `-p/--project`, or use `--dir` for a custom location.
+
+Multiple installations require confirmation unless you pass `-y/--yes`.
+A single match is removed immediately. Preview with `--dry-run`.
+Confirmation and edit protection are independent: `--yes` does not override
+local changes and `--force` does not bypass confirmation.
 
 The CLI records each installation in a local `.skyskills.json` file.
 It refuses to replace an existing installation or remove a changed one without
@@ -103,7 +113,7 @@ skyskills update --agent all -p --dry-run
 skyskills update --dir ~/.myagent/skills
 ```
 
-Unlike install and uninstall, update defaults to all agents and both scopes
+Like uninstall, update defaults to all agents and both scopes
 (`--both`). It checks for existing installation records in standard user and
 current-project directories. It does not search other projects or keep a global
 path list. For custom paths, pass `--dir` again.

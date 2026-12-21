@@ -1,13 +1,14 @@
 #!/usr/bin/env node
 import { Command } from 'commander'
-import { agents, destinations, updateDestinations } from '../src/agents.js'
+import { createInterface } from 'node:readline'
+import { agents, destinations, discoveryDestinations } from '../src/agents.js'
 import { join } from 'node:path'
-import { catalog, plan } from '../src/skills.js'
+import { catalog, plan, removals } from '../src/skills.js'
 import { version } from '../src/version.js'
 
 const cli = new Command().name('skyskills').version(version)
   .description('Browse and install bundled agent skills')
-  .addHelpText('after', '\nInstall and uninstall default to the current user (Pi). Use -p, --project for the current directory.\nUpdate checks all agents in both scopes by default (--both).')
+  .addHelpText('after', '\nInstall defaults to the current user (Pi). Use -p, --project for the current directory.\nUpdate and uninstall check all agents in both scopes by default (--both).')
 
 function lookup(skills, name) {
   if (!skills.has(name)) throw new Error('Unknown skill: ' + name + '. Run skyskills list.')
@@ -29,28 +30,34 @@ cli.command('agents').description('List supported agents and default paths').act
   }
 })
 
-function options(command, updating = false) {
-  return command.option('-p, --project', updating ? 'current project only' : 'use project paths under the current directory (default: user-level)')
-    .option('--agent <names>', 'comma-separated agents or all (default: ' + (updating ? 'all' : 'pi') + ')')
+function options(command, discover = false) {
+  return command.option('-p, --project', discover ? 'current project only' : 'use project paths under the current directory (default: user-level)')
+    .option('--agent <names>', 'comma-separated agents or all (default: ' + (discover ? 'all' : 'pi') + ')')
     .option('--dir <path>', 'custom skills root instead of an agent path')
     .option('--dry-run', 'preview without writing files')
     .option('--force', 'allow replacing or removing modified managed skills')
 }
 
-async function change(install, name, opts) {
+function discoveryOptions(command) {
+  return options(command, true)
+    .option('--both', 'check user and current project paths (default)')
+    .option('-g, --global', "current user's global skills only")
+}
+
+async function install(name, opts) {
   const roots = destinations(opts)
   const skills = await catalog()
   const selected = opts.all ? [...skills.values()] : [lookup(skills, name)]
   const jobs = []
   for (const root of roots) {
     for (const skill of selected) {
-      const run = await plan(root, skill.name, install ? skill.source : null, opts.force)
+      const run = await plan(root, skill.name, skill.source, opts.force)
       jobs.push({ run, target: join(root, skill.name) })
     }
   }
   for (const job of jobs) {
     if (!opts.dryRun) await job.run()
-    console.log((opts.dryRun ? 'Would ' : '') + (install ? 'install ' : 'uninstall ') + job.target)
+    console.log((opts.dryRun ? 'Would ' : '') + 'install ' + job.target)
   }
 }
 
@@ -58,13 +65,11 @@ options(cli.command('install [skill]').description('Install one skill or all bun
   .option('--all', 'install every bundled skill')
   .action((name, opts) => {
     if (Boolean(name) === Boolean(opts.all)) cli.error('Specify either a skill name or --all.')
-    return change(true, name, opts)
+    return install(name, opts)
   })
-options(cli.command('update [skill]').description('Sync detected installations with bundled skills'), true)
-  .option('--both', 'check user and current project paths (default)')
-  .option('-g, --global', "current user's global skills only")
+discoveryOptions(cli.command('update [skill]').description('Sync detected installations with bundled skills'))
   .action(async (name, opts) => {
-    const roots = updateDestinations(opts)
+    const roots = discoveryDestinations(opts)
     const skills = await catalog()
     const selected = name === undefined ? [...skills.values()] : [lookup(skills, name)]
     let updated = 0, skipped = 0, conflicts = 0
@@ -93,8 +98,39 @@ options(cli.command('update [skill]').description('Sync detected installations w
     if (conflicts) process.exitCode = 1
   })
 
-options(cli.command('uninstall <skill>').description('Remove a managed skill'))
-  .action((name, opts) => change(false, name, opts))
+async function confirmRemoval(count) {
+  const lines = createInterface({ input: process.stdin })
+  try {
+    process.stdout.write(`Remove ${count} installations? [y/N] `)
+    for await (const answer of lines) return /^(y|yes)$/i.test(answer.trim())
+    return false
+  } finally {
+    lines.close()
+  }
+}
+
+discoveryOptions(cli.command('uninstall [skill]').description('Remove detected managed installations'))
+  .option('--all', 'remove all managed skills in the selected locations')
+  .option('-y, --yes', 'skip confirmation for multiple installations')
+  .action(async (name, opts) => {
+    if ((name !== undefined) === Boolean(opts.all)) cli.error('Specify either a skill name or --all.')
+    const roots = discoveryDestinations(opts)
+    const jobs = await removals(roots, name, opts.force)
+    if (!jobs.length) return console.log('No matching managed installations found.')
+    if (opts.dryRun || (jobs.length > 1 && !opts.yes)) {
+      for (const job of jobs) console.log('Would uninstall ' + job.target)
+      if (opts.dryRun) return
+      if (!await confirmRemoval(jobs.length)) return console.log('Cancelled. No skills removed.')
+      // Recheck edits and receipts after waiting for the user's decision.
+      const checked = await removals(roots, name, opts.force)
+      if (checked.length !== jobs.length || checked.some((job, i) => job.target !== jobs[i].target))
+        throw new Error('Installations changed. Run uninstall again.')
+    }
+    for (const job of jobs) {
+      await job.run()
+      console.log('Uninstalled ' + job.target)
+    }
+  })
 
 cli.parseAsync().catch(err => {
   console.error('Error: ' + err.message)
