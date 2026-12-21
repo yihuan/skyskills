@@ -49,19 +49,29 @@ async function digest(root) {
   return hash.digest('hex')
 }
 
-export async function plan(root, name, source, force) {
+// Updates return a skip reason instead of a write operation when inapplicable.
+export async function plan(root, name, source, force, { update = false } = {}) {
   const target = join(root, name)
   const existing = await stat(target)
   if (existing) {
     const receipt = join(target, marker)
-    if (!existing.isDirectory() || !(await stat(receipt))?.isFile())
+    if (!existing.isDirectory() || !(await stat(receipt))?.isFile()) {
+      if (update) return 'unmanaged'
       throw new Error('Not managed by skyskills: ' + target)
+    }
     const data = JSON.parse(await readFile(receipt, 'utf8'))
     if (data.name !== name || !/^[a-f0-9]{64}$/.test(data.digest))
       throw new Error('Invalid installation record: ' + target)
-    if (!force && (source || data.digest !== await digest(target)))
+    if (update) {
+      const current = await digest(target)
+      if (!force && current !== data.digest)
+        throw new Error('Local changes. Back up edits and use --force to replace them.')
+      if (current === data.digest && current === await digest(source)) return 'unchanged'
+    } else if (!force && (source || data.digest !== await digest(target))) {
       throw new Error(target + ' already exists or has local changes. Back up edits and use --force.')
-  } else if (!source) throw new Error('Not installed: ' + name)
+    }
+  } else if (update) return 'not installed'
+  else if (!source) throw new Error('Not installed: ' + name)
 
   return async () => {
     if (!source) return rm(target, { recursive: true })

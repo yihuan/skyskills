@@ -15,6 +15,16 @@ function expand(path) {
   return /^~[\\/]/.test(path) ? resolve(homedir(), '.' + path.slice(1)) : resolve(path)
 }
 
+export function updateDestinations(opts) {
+  const { project, global: globalOnly, both, dir, agent } = opts
+  if ([project, globalOnly, both, dir !== undefined].filter(Boolean).length > 1)
+    throw new Error('Choose only one of --project, --global, --both or --dir.')
+  if (dir !== undefined) return destinations(opts)
+  const selection = { agent: agent ?? 'all' }
+  if (project || globalOnly) return destinations({ ...selection, project })
+  return new Set([...destinations(selection), ...destinations({ ...selection, project: true })])
+}
+
 export function destinations({ agent, dir, project }) {
   if (dir !== undefined) {
     if (agent !== undefined || project) throw new Error('--dir cannot be combined with --agent or --project.')

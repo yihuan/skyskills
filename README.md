@@ -93,9 +93,32 @@ It refuses to replace an existing installation or remove a changed one without
 `--force`. **Back up local edits first:** force replaces or deletes the entire
 managed skill folder, including added files. Unmanaged folders are left alone.
 
-To refresh an installed skill after a release, use
-`npx skyskills@latest install <skill> --force`. Updating the CLI alone
-does not change skills already copied to Pi.
+## Update installed skills
+
+```sh
+skyskills update
+skyskills update -g
+skyskills update react18-design-patterns --agent continue --both
+skyskills update --agent all -p --dry-run
+skyskills update --dir ~/.myagent/skills
+```
+
+Unlike install and uninstall, update defaults to all agents and both scopes
+(`--both`). It checks for existing installation records in standard user and
+current-project directories. It does not search other projects or keep a global
+path list. For custom paths, pass `--dir` again.
+
+Use `-g, --global` for the current user’s skills only (not system-wide),
+or `-p` for the current project only. Use `--agent` to limit agents, or a skill
+name to limit the bundled skills checked. Missing, unmanaged, and unchanged
+copies are skipped. It reports conflicts, continues with other
+skills, and exits nonzero if any conflict occurred. Back up local edits before
+using `--force` to discard them.
+
+Update uses the running CLI's bundled files, not a registry lookup. An older
+CLI can therefore restore older content. Upgrading the CLI alone leaves skills
+untouched. After publication, use `npx skyskills@latest update`
+to sync detected installations with the latest release.
 
 ## Development
 

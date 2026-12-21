@@ -1,4 +1,5 @@
 import test from 'node:test'
+import { plan } from '../src/skills.js'
 import assert from 'node:assert/strict'
 import { spawnSync } from 'node:child_process'
 import { existsSync, mkdtempSync, mkdirSync, rmSync, writeFileSync } from 'node:fs'
@@ -55,6 +56,71 @@ test('custom directories and invalid selections', t => {
   assert.ok(existsSync(join(cwd, 'custom', skill, 'SKILL.md')))
   run('uninstall', skill, '--dir', 'custom')
   assert.ok(!existsSync(join(cwd, 'custom', skill)))
+})
+
+test('update discovers managed copies across agents and scopes', async t => {
+  const { cwd, run } = fixture(t)
+  const old = join(cwd, 'old')
+  mkdirSync(old)
+  for (const root of ['.copilot/skills', '.github/skills', '.pi/skills', 'other/.pi/skills']) {
+    const install = await plan(join(cwd, root), skill, old, false)
+    await install()
+  }
+  assert.match(run('update', '--dry-run'), /3 would update/)
+  assert.match(run('update', '--agent', 'copilot', '--both', '--dry-run'), /2 would update/)
+  for (const flag of ['-g', '--global']) {
+    assert.match(run('update', flag, '--dry-run'), /1 would update/)
+    assert.throws(() => run('update', flag, '-p'), /Choose only one/)
+  }
+  assert.throws(() => run('update', '--user'), /unknown option/)
+  assert.match(run('update', '-p', '--dry-run'), /2 would update/)
+  assert.match(run('update'), /3 updated/)
+  assert.ok(!existsSync(join(cwd, 'other/.pi/skills', skill, 'SKILL.md')))
+  assert.throws(() => run('update', '--both', '-p'), /Choose only one/)
+  assert.throws(() => run('update', '--both', '--dir', 'other'), /Choose only one/)
+})
+
+test('update previews then replaces an older managed copy', async t => {
+  const { cwd, run } = fixture(t)
+  const old = join(cwd, 'old')
+  mkdirSync(old)
+  writeFileSync(join(old, 'SKILL.md'), 'old version')
+  const install = await plan(join(cwd, 'custom'), skill, old, false)
+  await install()
+  const args = ['update', skill, '--dir', 'custom']
+  const recipe = join(cwd, 'custom', skill, 'references', 'recipes.md')
+  assert.match(run(...args, '--dry-run'), /Would update/)
+  assert.ok(!existsSync(recipe))
+  assert.match(run(...args), /1 updated/)
+  assert.ok(existsSync(recipe))
+  assert.match(run(...args), /unchanged/)
+  run('uninstall', skill, '--dir', 'custom')
+})
+
+test('update skips missing and unmanaged skills even with force', t => {
+  const { target, run } = fixture(t)
+  assert.match(run('update', '-p'), /not installed/)
+  assert.ok(!existsSync(target))
+  mkdirSync(target, { recursive: true })
+  assert.match(run('update', '--project', '--force'), /unmanaged/)
+  assert.ok(!existsSync(join(target, 'SKILL.md')))
+})
+
+test('update protects edits and continues with other agents', async t => {
+  const { cwd, run, target } = fixture(t)
+  run('install', skill, '-p')
+  const edit = join(target, 'local.txt')
+  writeFileSync(edit, 'keep')
+  const old = join(cwd, 'old')
+  mkdirSync(old)
+  const install = await plan(join(cwd, '.github/skills'), skill, old, false)
+  await install()
+  const args = ['update', '-p', '--agent', 'pi,copilot']
+  assert.throws(() => run(...args), /Local changes/)
+  assert.ok(existsSync(edit))
+  assert.ok(existsSync(join(cwd, '.github/skills', skill, 'SKILL.md')))
+  assert.match(run(...args, '--force'), /1 updated, 1 skipped, 0 conflicts/)
+  assert.ok(!existsSync(edit))
 })
 
 test('catalog and input validation', t => {
