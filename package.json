@@ -1,0 +1,12 @@
+{
+  "name": "skyskills",
+  "version": "0.1.0",
+  "description": "Install bundled skills for Pi, Claude Code, Codex, GitHub Copilot, Continue CLI and Cursor",
+  "type": "module",
+  "bin": { "skyskills": "bin/skyskills.js" },
+  "files": ["bin", "src", "skills", "CONTRIBUTING.md"],
+  "engines": { "node": ">=22" },
+  "scripts": { "test": "node --test", "prepublishOnly": "npm test" },
+  "license": "UNLICENSED",
+  "dependencies": { "commander": "^14.0.0", "yaml": "^2.8.0" }
+}

@@ -1,0 +1,109 @@
+# skyskills
+
+Browse and install skills for Pi, Claude Code, Codex, GitHub Copilot, Continue CLI, and Cursor. Each release bundles its skills, so the CLI
+can install them without Git or a separate download.
+
+Requires Node.js 22 or newer and npm.
+
+## Quick start
+
+Until the first npm release, run these commands from a checkout:
+
+```sh
+npm ci
+node bin/skyskills.js list
+node bin/skyskills.js install react18-design-patterns
+```
+
+After publication, run without a global installation:
+
+```sh
+npx skyskills list
+npx skyskills install react18-design-patterns
+# Or install every bundled skill instead:
+npx skyskills install --all
+```
+
+For repeated use, install the CLI with `npm install -g skyskills`.
+Installing the CLI alone does not install any skills.
+
+## Choose where to install
+
+Pi is the default. Use `--agent` on install and uninstall to select another
+agent, a comma-separated list, or `all`. The separate flag `--all` selects
+all bundled skills, not all agents.
+
+| Agent ID | User (default) | Project (`--project`) |
+| --- | --- | --- |
+| pi | `~/.pi/agent/skills` | `.pi/skills` |
+| claude | `~/.claude/skills` | `.claude/skills` |
+| codex | `~/.agents/skills` | `.agents/skills` |
+| copilot | `~/.copilot/skills` | `.github/skills` |
+| continue | `~/.continue/skills` | `.continue/skills` |
+| cursor | `~/.cursor/skills` | `.cursor/skills` |
+
+Continue CLI uses `$CONTINUE_HOME/skills` if configured. IDE extension support
+may differ. Some agents also scan shared directories, so select only the
+destinations you need to avoid duplicate discovery.
+
+```sh
+skyskills agents
+skyskills install react18-design-patterns --agent continue,copilot
+skyskills install --all --agent all --project --dry-run
+skyskills uninstall react18-design-patterns --agent continue,copilot
+skyskills install --all --dir ~/.myagent/skills
+```
+
+Use `--dir` instead of `--agent` or `--project` to specify a custom skills
+directory. Each skill gets its own subfolder. Repeat the same destination
+options when replacing or uninstalling.
+
+Installation defaults to the current user. Use `-p` or `--project` from the target project's root for installation or removal:
+
+```sh
+skyskills info react18-design-patterns
+skyskills install --all --project --dry-run
+skyskills install --all --project
+```
+
+Restart Pi or run `/reload`, then try:
+
+```text
+/skill:react18-design-patterns Review this component for unnecessary effects.
+```
+
+## Available skills
+
+| Skill | Use it for |
+| --- | --- |
+| [react18-design-patterns](skills/react18-design-patterns/SKILL.md) | Build, refactor, and review React 18 + TypeScript apps, including hooks, routing, performance, accessibility, and testing. |
+
+## Replace or remove a skill
+
+```sh
+skyskills install react18-design-patterns --force
+skyskills uninstall react18-design-patterns
+```
+
+Use the same scope as the original installation. Both commands accept
+`--dry-run` and `--project`. Run `skyskills --help` for the command list.
+
+The CLI records each installation in a local `.skyskills.json` file.
+It refuses to replace an existing installation or remove a changed one without
+`--force`. **Back up local edits first:** force replaces or deletes the entire
+managed skill folder, including added files. Unmanaged folders are left alone.
+
+To refresh an installed skill after a release, use
+`npx skyskills@latest install <skill> --force`. Updating the CLI alone
+does not change skills already copied to Pi.
+
+## Development
+
+See [CONTRIBUTING.md](CONTRIBUTING.md) for adding skills and testing the CLI.
+
+## Credits
+
+The React skill is an original summary and adaptation of ideas from
+*React 18 Design Patterns and Best Practices*, fourth edition, by
+Carlos Santana Roldán (Packt, 2023). It is not affiliated with or endorsed
+by the author or publisher.

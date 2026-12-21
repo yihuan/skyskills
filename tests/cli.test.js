@@ -1,0 +1,112 @@
+import test from 'node:test'
+import assert from 'node:assert/strict'
+import { spawnSync } from 'node:child_process'
+import { existsSync, mkdtempSync, mkdirSync, rmSync, writeFileSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
+
+const skill = 'react18-design-patterns'
+const bin = join(import.meta.dirname, '..', 'bin', 'skyskills.js')
+
+function fixture(t) {
+  const cwd = mkdtempSync(join(tmpdir(), 'skyskills-test-'))
+  t.after(() => rmSync(cwd, { recursive: true, force: true }))
+  function run(...args) {
+    const result = spawnSync(process.execPath, [bin, ...args], {
+      cwd, encoding: 'utf8', env: { ...process.env, HOME: cwd, USERPROFILE: cwd, CONTINUE_HOME: '' }
+    })
+    assert.equal(result.status, 0, result.stderr)
+    return result.stdout
+  }
+  return { cwd, run, target: join(cwd, '.pi', 'skills', skill) }
+}
+
+test('all agent user paths and multi-agent removal', t => {
+  const { cwd, run } = fixture(t)
+  assert.match(run('agents'), /copilot.*\.github\/skills/)
+  run('install', '--all', '--agent', 'all')
+  for (const dir of ['.pi/agent', '.claude', '.agents', '.copilot', '.continue', '.cursor']) {
+    assert.ok(existsSync(join(cwd, dir, 'skills', skill, 'SKILL.md')), dir)
+  }
+  run('uninstall', skill, '--agent', 'continue,copilot,continue')
+  assert.ok(!existsSync(join(cwd, '.continue/skills', skill)))
+  assert.ok(!existsSync(join(cwd, '.copilot/skills', skill)))
+  assert.ok(existsSync(join(cwd, '.cursor/skills', skill)))
+})
+
+test('project destinations are checked before writing', t => {
+  const { cwd, run } = fixture(t)
+  const args = ['--project', '--agent', 'copilot,continue']
+  run('install', skill, '--project', '--agent', 'continue')
+  assert.throws(() => run('install', skill, ...args), /--force/)
+  assert.ok(!existsSync(join(cwd, '.github')))
+  run('install', skill, ...args, '--force')
+  assert.ok(existsSync(join(cwd, '.github/skills', skill)))
+  run('uninstall', skill, ...args)
+})
+
+test('custom directories and invalid selections', t => {
+  const { cwd, run } = fixture(t)
+  assert.throws(() => run('install', skill, '--agent', 'pi,nope'), /Unknown agent/)
+  for (const args of [['--agent', 'pi'], ['--project']]) {
+    assert.throws(() => run('install', skill, '--dir', 'custom', ...args), /cannot be combined/)
+  }
+  run('install', skill, '--dir', '~/custom')
+  assert.ok(existsSync(join(cwd, 'custom', skill, 'SKILL.md')))
+  run('uninstall', skill, '--dir', 'custom')
+  assert.ok(!existsSync(join(cwd, 'custom', skill)))
+})
+
+test('catalog and input validation', t => {
+  const { run } = fixture(t)
+  assert.match(run('list'), /react18-design-patterns/)
+  assert.match(run('info', skill), /React 18/)
+  assert.throws(() => run('install', '../outside'), /Unknown skill/)
+  assert.throws(() => run('install', skill, '--all'), /either/)
+  assert.throws(() => run('install'), /either/)
+})
+
+test('user scope, bulk installation and dry run', t => {
+  const { cwd, run } = fixture(t)
+  run('install', '--all', '--dry-run')
+  assert.ok(!existsSync(join(cwd, '.pi')))
+  run('install', '--all')
+  const path = join(cwd, '.pi', 'agent', 'skills', skill)
+  assert.ok(existsSync(join(path, 'references', 'recipes.md')))
+  run('uninstall', skill, '--dry-run')
+  assert.ok(existsSync(path))
+  run('uninstall', skill)
+  assert.ok(!existsSync(path))
+})
+
+test('project shorthand works for both commands and appears in help', t => {
+  const { run, target } = fixture(t)
+  assert.match(run('--help'), /-p, --project/)
+  for (const action of ['install', 'uninstall']) {
+    assert.match(run(action, '--help'), /-p, --project/)
+    run(action, skill, '-p')
+    assert.equal(existsSync(target), action === 'install')
+  }
+})
+
+test('project installation protects local changes', t => {
+  const { run, target } = fixture(t)
+  run('install', skill, '--project')
+  assert.ok(existsSync(join(target, 'SKILL.md')))
+  assert.throws(() => run('install', skill, '--project'), /--force/)
+  writeFileSync(join(target, 'local.txt'), 'keep')
+  assert.throws(() => run('uninstall', skill, '--project'), /local changes/)
+  run('install', skill, '--project', '--force')
+  assert.ok(!existsSync(join(target, 'local.txt')))
+  run('uninstall', skill, '--project')
+  assert.ok(!existsSync(target))
+})
+
+test('force never replaces unmanaged directories', t => {
+  const { run, target } = fixture(t)
+  mkdirSync(target, { recursive: true })
+  for (const action of ['install', 'uninstall']) {
+    assert.throws(() => run(action, skill, '--project', '--force'), /Not managed/)
+    assert.ok(existsSync(target))
+  }
+})
